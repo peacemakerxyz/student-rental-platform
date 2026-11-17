@@ -1,7 +1,7 @@
 # PUP RentHub – Web-Based Rental System for PUP Students
 
 ## Objectives
-A campus-only platform where verified PUP Manila students rent calculators, lab gowns, books and drafting tools from each other. Every exchange happens at an approved campus spot and is backed by photos, condition reports, a refundable deposit and versioned Terms of Service.
+A campus-only platform where verified PUP Sta. Mesa students rent calculators, lab gowns, books and drafting tools from each other. Every exchange happens at an approved campus spot and is backed by photos, condition reports, a refundable deposit and versioned Terms of Service.
 
 ## Tech stack
 HTML5, CSS3 (Grid, Flexbox, media queries, light/dark themes) and vanilla JavaScript. State is stored in `localStorage`. There are no frameworks and no build step.
@@ -32,5 +32,5 @@ renthub/
 2. Open `index.html` in any modern browser. No server is needed.
 3. Use **Reset demo data** in the top bar to restore the sample data.
 
-## Suggested demo script
+## Suggested demo
 Renter requests an item, then switch to Owner and approve. Back as Renter, propose a spot, then Owner agrees. Renter pays, then either student logs the handover and the return. Owner settles, then both students review. For the dispute branch, file a dispute and resolve it as Admin.
