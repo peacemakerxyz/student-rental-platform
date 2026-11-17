@@ -1,37 +1,36 @@
-# student-rental-platform
+# PUP RentHub – Web-Based Rental System for PUP Students
 
-A web platform where students rent items to other students on campus.
-For example, one student lists a calculator, and another rents it for a single exam.
-
-> Status: early development.
-
-## How it works
-
-1. A student lists an item they're willing to rent out.
-2. Another student requests to rent it.
-3. The renter contacts the lister through the social handles on the lister's profile to arrange a meetup.
-4. The handoff happens on campus only, with a photo for confirmation.
-
-All users accept the Terms of Service at sign-in, which cover compensation and what happens if something goes wrong.
-
-## Planned core features
-
-- User accounts and sign-in with Terms of Service acceptance
-- Item listings
-- Rental requests
-- Profiles with social handles for chat
-- Campus-only meetup confirmation with a photo
+## Objectives
+A campus-only platform where verified PUP Manila students rent calculators, lab gowns, books and drafting tools from each other. Every exchange happens at an approved campus spot and is backed by photos, condition reports, a refundable deposit and versioned Terms of Service.
 
 ## Tech stack
+HTML5, CSS3 (Grid, Flexbox, media queries, light/dark themes) and vanilla JavaScript. State is stored in `localStorage`. There are no frameworks and no build step.
 
-- Frontend: TBD
-- Backend: TBD
-- Database: TBD
+## Features
+- Student sign-up (PUP email, student ID, campus, social handle) with Terms of Service acceptance logged by version and timestamp
+- Admin approval of Pending accounts to Verified
+- Searchable catalog with category and availability filters
+- Owner listing form (price, deposit, replacement value)
+- Rental requests with dates and rental-specific terms; owner approval marks the item Rented and unlocks chat handles
+- Meetup scheduling at admin-approved PUP Manila spots; handover and return logs with confirmation photo and condition report
+- Payment breakdown (fee, held deposit, refund, compensation)
+- Disputes (Damage, Loss, Late Return, No-Show) with handover vs. return comparison and compensation capped at replacement value
+- Star ratings and reviews
+- Demo Role Switcher: Student (Renter), Item Owner, Admin / Staff
 
-## Database design
+## Project structure
+```
+renthub/
+├── index.html      (markup)
+├── css/style.css   (styles)
+├── js/app.js       (logic and state)
+└── README.md
+```
 
-- 
+## Run locally
+1. Keep the folder structure above.
+2. Open `index.html` in any modern browser. No server is needed.
+3. Use **Reset demo data** in the top bar to restore the sample data.
 
-## Getting started
-
-Setup instructions will be added once the first version runs.
+## Suggested demo script
+Renter requests an item, then switch to Owner and approve. Back as Renter, propose a spot, then Owner agrees. Renter pays, then either student logs the handover and the return. Owner settles, then both students review. For the dispute branch, file a dispute and resolve it as Admin.
