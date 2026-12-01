@@ -1,7 +1,7 @@
-# PUP RentHub – Web-Based Rental System for PUP Students
+# PUP IskoRENT – Web-Based Rental System for PUP Students
 
 ## Objectives
-A campus-only platform where verified PUP Sta. Mesa students rent calculators, lab gowns, books and drafting tools from each other. Every exchange happens at an approved campus spot and is backed by photos, condition reports, a refundable deposit and versioned Terms of Service.
+A campus-only platform where verified PUP Manila students rent calculators, lab gowns, books and drafting tools from each other. Every exchange happens at an approved campus spot and is backed by photos, condition reports, a refundable deposit and versioned Terms of Service.
 
 ## Tech stack
 HTML5, CSS3 (Grid, Flexbox, media queries, light/dark themes) and vanilla JavaScript. State is stored in `localStorage`. There are no frameworks and no build step.
@@ -16,11 +16,13 @@ HTML5, CSS3 (Grid, Flexbox, media queries, light/dark themes) and vanilla JavaSc
 - Payment breakdown (fee, held deposit, refund, compensation)
 - Disputes (Damage, Loss, Late Return, No-Show) with handover vs. return comparison and compensation capped at replacement value
 - Star ratings and reviews
-- Demo Role Switcher: Student (Renter), Item Owner, Admin / Staff
+- Guests can browse the catalog freely; signing in is required to request, list, schedule, pay, dispute or review
+- Sign in, sign up and log out. One student account is both a renter and an owner
+- Demo shortcuts in the top bar sign in as a sample account in one click: Guest, Student (Renter), Item Owner, Admin / Staff
 
 ## Project structure
 ```
-renthub/
+IskoRENT/
 ├── index.html      (markup)
 ├── css/style.css   (styles)
 ├── js/app.js       (logic and state)
@@ -32,5 +34,13 @@ renthub/
 2. Open `index.html` in any modern browser. No server is needed.
 3. Use **Reset demo data** in the top bar to restore the sample data.
 
-## Suggested demo
+## Demo accounts (password: demo1234)
+| Email | Role |
+|---|---|
+| ana.reyes@pup.edu.ph | Student (verified) |
+| ben.santos@pup.edu.ph | Student (verified) |
+| carla.lim@pup.edu.ph | Student (pending verification) |
+| staff@pup.edu.ph | Admin / Staff |
+
+## Suggested demo script
 Renter requests an item, then switch to Owner and approve. Back as Renter, propose a spot, then Owner agrees. Renter pays, then either student logs the handover and the return. Owner settles, then both students review. For the dispute branch, file a dispute and resolve it as Admin.
