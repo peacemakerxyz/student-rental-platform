@@ -37,10 +37,10 @@ IskoRENT/
 ## Demo accounts (password: demo1234)
 | Email | Role |
 |---|---|
-| ana.reyes@pup.edu.ph | Student (verified) |
-| ben.santos@pup.edu.ph | Student (verified) |
-| carla.lim@pup.edu.ph | Student (pending verification) |
-| staff@pup.edu.ph | Admin / Staff |
+| miguelmgarcia@pup.edu.ph | Student (verified) |
+| nickvinasoy@pup.edu.ph | Student (verified) |
+| adviser@pup.edu.ph | Student (pending verification) |
+| ivanavelino@pup.edu.ph | Admin / Staff |
 
 ## Suggested demo script
 Renter requests an item, then switch to Owner and approve. Back as Renter, propose a spot, then Owner agrees. Renter pays, then either student logs the handover and the return. Owner settles, then both students review. For the dispute branch, file a dispute and resolve it as Admin.
