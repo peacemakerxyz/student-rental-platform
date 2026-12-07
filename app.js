@@ -86,6 +86,7 @@ const BAD_STATUSES = ['Rented', 'Inactive', 'disputed', 'rejected', 'cancelled',
 let state = {
   sessionUser: null,     // null = guest (not signed in)
   tab: 'browse',
+  supportTab: 'faq',
   filters: { search: '', rateType: '', campus: '', maxPrice: '', availability: '', sort: 'recent' },
   items: [],
   spots: [],
@@ -153,7 +154,8 @@ function shiftDate(dateText, days) {
 
 function adaptUser(row) {
   return { id: row.user_id, fullName: row.full_name, email: row.school_email, studentId: row.student_id_no,
-           campus: row.campus, handle: row.handle || '—', status: row.verification_status, role: row.role };
+           campus: row.campus, avatarUrl: row.avatar_url || null,
+           handle: row.handle || '—', status: row.verification_status, role: row.role };
 }
 
 function adaptItem(row) {
@@ -345,6 +347,17 @@ function escapeHtml(text) {
   const replacements = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   return String(text === undefined || text === null ? '' : text)
     .replace(/[&<>"']/g, function (character) { return replacements[character]; });
+}
+
+function avatarVisualHtml(user) {
+  if (user && user.avatarUrl) {
+    return '<img src="' + escapeHtml(user.avatarUrl) + '" alt="' + escapeHtml(user.fullName) +
+           '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block">';
+  }
+  const initials = user
+    ? user.fullName.split(' ').map(function (part) { return part.charAt(0); }).slice(0, 2).join('').toUpperCase()
+    : '';
+  return escapeHtml(initials);
 }
 
 function ownerRatingText(rating) {
@@ -778,19 +791,33 @@ function buildRentalCard(rental) {
            escapeHtml(review.reviewerName) + '</p>';
   }).join('');
 
-  return '<article class="card rc">' +
-    '<div class="row"><h3>' + escapeHtml(rental.itemTitle) + '</h3>' + statusBadge(rental.status) + '</div>' +
-    '<p class="small mut">Renter: ' + escapeHtml(rental.renterName) + ' · Owner: ' + escapeHtml(rental.ownerName) +
-      ' · ' + formatDate(rental.startDate) + ' to ' + formatDate(rental.endDate) + '</p>' +
-    buildProgressSteps(rental) +
-    '<p>' + chatLine + '</p>' +
-    buildMeetupLines(rental) +
-    buildPaymentSummary(rental) +
-    buildConditionComparison(rental.reports) +
-    buildLateNotice(rental) +
-    disputeLine + reviewLines +
-    '<div class="actions">' + buildRentalActions(rental) + '</div>' +
-    '</article>';
+  // Keep active/ongoing rentals expanded by default; collapse finished history
+  const isFinished = ['closed', 'rejected', 'cancelled'].includes(rental.status);
+  const openAttr = isFinished ? '' : ' open';
+
+  return '<details class="card rc"' + openAttr + '>' +
+    '<summary class="rc-summary">' +
+      '<div class="row">' +
+        '<h3>' + escapeHtml(rental.itemTitle) + '</h3>' +
+        '<div class="rc-right">' +
+          statusBadge(rental.status) +
+          '<span class="rc-chevron" aria-hidden="true">▾</span>' +
+        '</div>' +
+      '</div>' +
+      '<p class="small mut">Renter: ' + escapeHtml(rental.renterName) + ' · Owner: ' + escapeHtml(rental.ownerName) +
+        ' · ' + formatDate(rental.startDate) + ' to ' + formatDate(rental.endDate) + '</p>' +
+      buildProgressSteps(rental) +
+      '<p class="rc-chat" onclick="event.stopPropagation()">' + chatLine + '</p>' +
+    '</summary>' +
+    '<div class="rc-body">' +
+      buildMeetupLines(rental) +
+      buildPaymentSummary(rental) +
+      buildConditionComparison(rental.reports) +
+      buildLateNotice(rental) +
+      disputeLine + reviewLines +
+      '<div class="actions">' + buildRentalActions(rental) + '</div>' +
+    '</div>' +
+  '</details>';
 }
 
 /* ---------- Other pages ---------- */
@@ -904,11 +931,88 @@ function buildAboutPage() {
     '<p>Every exchange happens at an approved campus spot and is backed by photos, condition reports and a fully refundable deposit.</p></div>';
 }
 
+const SUPPORT_EMAIL = 'iskoRENT@gmail.com';
+const SUPPORT_TOPICS = [
+  'Item damaged',
+  'Item lost',
+  'Late return',
+  'No-show',
+  'Deposit problem',
+  'Suspicious account or scam',
+  'Bug or website problem',
+  'Other'
+];
+const SUPPORT_FAQS = [
+  ['How does IskoRENT work?', 'Verified PUP Manila students rent and lend items to each other. Owners post an item with photos, daily or hourly rates, and a deposit. Renters pick dates or time slots and send a request. After the owner approves, chat handles unlock, you agree on a campus meetup, pay the fee and deposit (held), and hand over the item with a confirmation photo and condition report. At return you do the same, the deposit is refunded, and you rate each other.'],
+  ['Who can use IskoRENT?', 'Students with a PUP school email (@iskolarngbayan.pup.edu.ph / @pup.edu.ph) and valid student ID. A new account stays Pending until an admin verifies it, after which you can rent and post listings.'],
+  ['How do I list an item?', 'Click Post an item in the top navigation bar, add a photo, category, tags, daily/hourly pricing, deposit, and replacement value. The item appears on Home right away, and you can edit or remove it any time from Your items.'],
+  ['What is the deposit for?', 'It protects the owner. It is held safely while the item is rented out and refunded once the return inspection is completed and settled, unless a dispute is filed.'],
+  ['What happens if my item comes back broken?', 'Open Requests or Your items and click File dispute on the affected rental, then choose Damage. The rental is marked Disputed and staff review the evidence: both condition reports, the handover and return confirmation photos, and the accepted terms. If confirmed, compensation is awarded up to the item’s replacement value.'],
+  ['What if the owner takes my deposit and runs away with it?', 'The deposit is held—it is never handed directly to the owner at meetup, and is refunded after the return is settled. If the owner refuses to settle or files an unfair damage claim, click File dispute on the rental. Your return confirmation photo and condition report serve as proof, or you can report the issue to ' + SUPPORT_EMAIL + '.'],
+  ['What if the renter is late, loses my item or does not show up?', 'Click File dispute on the rental and choose Late Return, Loss, or No-Show. The rental is marked Disputed and reviewed by IskoRENT staff using the condition reports, confirmation photos, and accepted terms.'],
+  ['Where do we meet?', 'At approved PUP Manila campus spots (such as CEA, COC, or ITECH). Either student proposes a spot and time on the rental card, and the other can agree or counter-propose until both confirm.'],
+  ['Why are the photo and condition report required?', 'They serve as objective proof of the item’s condition before and after the rental. Logging them at handover and return protects both the owner and the renter if a dispute arises.']
+];
+
+function buildSupportDraft(values) {
+  const topic = values.topic || SUPPORT_TOPICS[0];
+  const ref = (values.ref || '').trim() || 'n/a';
+  const name = (values.name || '').trim();
+  const email = (values.email || '').trim();
+  const details = (values.details || '').trim();
+  return {
+    subject: 'IskoRENT report: ' + topic,
+    body: 'Topic: ' + topic + '\nItem or rental: ' + ref + '\nName: ' + name + '\nSchool email: ' + email + '\n\nWhat happened:\n' + details
+  };
+}
+
 function buildContactPage() {
-  return '<div class="wrap prose"><h1>Contact support</h1>' +
-    '<p>Need help with account verification, a meetup spot, or an active rental?</p>' +
-    '<p><strong>Campus Verification &amp; Helpdesk:</strong> Email <strong>iskorent.support@pup.edu.ph</strong> or visit the Student Affairs / campus coordinator desk (Monday–Friday, 8:00 AM – 5:00 PM) with your PUP Student ID.</p>' +
-    '<p><strong>Rental Issues &amp; Disputes:</strong> Open <strong>Requests</strong> or <strong>Your items</strong> and click <strong>File dispute</strong> on the affected rental. IskoRENT staff review the handover and return confirmation photos and condition reports before issuing a resolution.</p></div>';
+  const user = currentUser();
+  const activeSub = state.supportTab === 'report' ? 'report' : 'faq';
+
+  const tabsHtml = '<div class="support-tabs" role="tablist">' +
+    '<button type="button" class="support-tab ' + (activeSub === 'faq' ? 'on' : '') + '" data-act="setSupportTab" data-sub="faq">Help and FAQs</button>' +
+    '<button type="button" class="support-tab ' + (activeSub === 'report' ? 'on' : '') + '" data-act="setSupportTab" data-sub="report">Report a problem</button>' +
+  '</div>';
+
+  let panelHtml = '';
+  if (activeSub === 'report') {
+    const topicOptions = SUPPORT_TOPICS.map(function (t) {
+      return '<option value="' + escapeHtml(t) + '">' + escapeHtml(t) + '</option>';
+    }).join('');
+    panelHtml = '<form id="form-support" class="support-panel support-form">' +
+      '<h2>Report a problem</h2>' +
+      '<p class="mut small">Your report goes to <strong>' + SUPPORT_EMAIL + '</strong>. Add what happened, and include the item or rental name so we can find it.</p>' +
+      '<div class="grid2">' +
+        '<label>Your name<input name="name" value="' + escapeHtml(user ? user.fullName : '') + '" required placeholder="e.g. Juan Dela Cruz"></label>' +
+        '<label>School email<input type="email" name="email" value="' + escapeHtml(user ? user.email : '') + '" required placeholder="you@iskolarngbayan.pup.edu.ph"></label>' +
+      '</div>' +
+      '<label>What is this about?<select name="topic">' + topicOptions + '</select></label>' +
+      '<label>Item or rental (optional)<input name="ref" placeholder="e.g. Scientific calculator"></label>' +
+      '<label>What happened?<textarea name="details" rows="5" required placeholder="Describe the issue clearly..."></textarea></label>' +
+      '<div class="support-actions">' +
+        '<button class="btn" type="submit">Send report by email</button>' +
+        '<button class="btn gold" type="button" data-act="openSupportGmail">Open in Gmail</button>' +
+      '</div>' +
+      '<p class="small mut" style="margin-top:.85rem">If nothing opens, write to <a href="mailto:' + SUPPORT_EMAIL + '">' + SUPPORT_EMAIL + '</a> directly.</p>' +
+    '</form>';
+  } else {
+    const faqItems = SUPPORT_FAQS.map(function (entry) {
+      return '<details class="faq-item"><summary>' + escapeHtml(entry[0]) + '</summary><p>' + escapeHtml(entry[1]) + '</p></details>';
+    }).join('');
+    panelHtml = '<div class="support-panel">' +
+      '<h2>Frequently asked questions</h2>' +
+      '<div class="faq-list">' + faqItems + '</div>' +
+      '<div class="alert" style="margin-top:1.15rem">Still stuck? <button type="button" class="linkbtn" style="font-weight:700;text-decoration:underline" data-act="setSupportTab" data-sub="report">Report a problem</button> or email <a href="mailto:' + SUPPORT_EMAIL + '"><strong>' + SUPPORT_EMAIL + '</strong></a>.</div>' +
+    '</div>';
+  }
+
+  return '<div class="wrap support-wrap">' +
+    '<h1>Contact support</h1>' +
+    '<p class="support-lead">Need help or want to report something? Pick one.</p>' +
+    tabsHtml +
+    panelHtml +
+  '</div>';
 }
 
 function buildUsersPage() {
@@ -1017,6 +1121,20 @@ const ACTIONS = {
   goToSignup: function () {
     ACTIONS.navigate({ tab: 'signup' });
   },
+  setSupportTab: function (data) {
+    state.supportTab = data.sub === 'report' ? 'report' : 'faq';
+    render();
+  },
+  openSupportGmail: function () {
+    const form = document.getElementById('form-support');
+    if (!form || !form.reportValidity()) {
+      return;
+    }
+    const draft = buildSupportDraft(Object.fromEntries(new FormData(form)));
+    const url = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(SUPPORT_EMAIL) +
+      '&su=' + encodeURIComponent(draft.subject) + '&body=' + encodeURIComponent(draft.body);
+    window.open(url, '_blank', 'noopener');
+  },
   closeModal: function () {
     closeDialogIfOpen();
   },
@@ -1116,6 +1234,13 @@ const ACTIONS = {
       showToast('Handle: ' + text);
     }
   },
+  removeAvatar: function () {
+    perform(async function () {
+      await api('profile.php?action=remove_avatar', { method: 'POST' });
+      closeDialogIfOpen();
+      return 'Profile picture removed.';
+    });
+  },
   openProfile: function () {
     const user = currentUser();
     if (!user) {
@@ -1136,8 +1261,27 @@ const ACTIONS = {
     const ratedItems = myItems.filter(function (it) { return it.ownerRating !== null && it.ownerRating !== undefined; });
     const ratingSummary = ratedItems.length > 0 ? ownerRatingText(ratedItems[0].ownerRating) : 'No reviews yet';
 
+    const avatarSection =
+      '<form id="form-avatar" style="margin-top:1rem;padding-top:1rem;border-top:1px solid rgba(0,0,0,.08)">' +
+        '<h3 style="margin-bottom:.5rem">Profile picture</h3>' +
+        '<div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap">' +
+          '<div id="avatar-preview" class="avatar" style="width:64px;height:64px;font-size:1.35rem;flex-shrink:0;overflow:hidden;padding:0">' +
+            avatarVisualHtml(user) +
+          '</div>' +
+          '<div style="flex:1;min-width:200px">' +
+            '<label style="margin:0">Choose image (JPG, PNG, WEBP, GIF · max 5 MB)' +
+              '<input type="file" name="avatar" accept="image/jpeg,image/png,image/webp,image/gif" required>' +
+            '</label>' +
+          '</div>' +
+        '</div>' +
+        '<div class="actions" style="margin-top:.65rem">' +
+          '<button class="btn" type="submit">Save picture</button>' +
+          (user.avatarUrl ? '<button class="btn ghost" type="button" data-act="removeAvatar">Remove picture</button>' : '') +
+        '</div>' +
+      '</form>';
+
     const handleSection = isAdmin(user) ? '' : (
-      '<form id="form-profile" style="margin-top:1rem">' +
+      '<form id="form-profile" style="margin-top:1rem;padding-top:1rem;border-top:1px solid rgba(0,0,0,.08)">' +
         '<h3 style="margin-bottom:.4rem">Update chat handle</h3>' +
         '<div class="grid2">' +
           '<label>Platform<select name="platform">' +
@@ -1152,14 +1296,21 @@ const ACTIONS = {
     );
 
     openModal('<div>' +
-      '<div class="row"><h2 style="margin:0">' + escapeHtml(user.fullName) + '</h2>' + statusBadge(user.status) + '</div>' +
-      '<p class="small mut" style="margin-top:.35rem">' + escapeHtml(user.email) + '</p>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem">' +
+        '<div style="display:flex;align-items:center;gap:.85rem">' +
+          '<div class="avatar" style="width:48px;height:48px;font-size:1.1rem;flex-shrink:0;overflow:hidden;padding:0">' + avatarVisualHtml(user) + '</div>' +
+          '<div><h2 style="margin:0">' + escapeHtml(user.fullName) + '</h2>' +
+          '<p class="small mut" style="margin:.15rem 0 0">' + escapeHtml(user.email) + '</p></div>' +
+        '</div>' +
+        statusBadge(user.status) +
+      '</div>' +
       '<dl class="money" style="margin-top:.8rem">' +
         '<div><dt>Student / Staff ID</dt><dd>' + escapeHtml(user.studentId) + '</dd></div>' +
         '<div><dt>Campus</dt><dd>' + escapeHtml(user.campus) + '</dd></div>' +
         '<div><dt>Role</dt><dd>' + escapeHtml(capitalize(user.role)) + '</dd></div>' +
         (!isAdmin(user) ? '<div><dt>Owner rating</dt><dd>' + escapeHtml(ratingSummary) + '</dd></div>' : '') +
       '</dl>' +
+      avatarSection +
       handleSection +
       (isAdmin(user) ? '<div class="actions">' + CANCEL_BUTTON.replace('Cancel', 'Close') + '</div>' : '') +
     '</div>');
@@ -1545,6 +1696,21 @@ const FORM_HANDLERS = {
     return 'Listing updated.';
   },
 
+  // User uploads or changes their profile picture
+  'form-avatar': async function (form) {
+    if (!form.elements.avatar || !form.elements.avatar.files.length) {
+      return rejectForm('Choose an image file first.');
+    }
+    const file = form.elements.avatar.files[0];
+    if (file.size > 5 * 1024 * 1024) {
+      return rejectForm('Profile picture must be 5 MB or smaller.');
+    }
+    const upload = new FormData();
+    upload.append('avatar', file);
+    await api('profile.php?action=update_avatar', { method: 'POST', formData: upload });
+    return 'Profile picture updated.';
+  },
+
   // Student updates their social chat handle
   'form-profile': async function (form, values) {
     await api('profile.php?action=update_handle', { method: 'POST', body: {
@@ -1610,6 +1776,15 @@ const FORM_HANDLERS = {
       rentalId: Number(form.dataset.id), rating: Number(values.rating), comment: values.comment.trim()
     } });
     return 'Review submitted. Thank you!';
+  },
+
+  // Contact support email draft (works for both guests and signed-in users)
+  'form-support': async function (form, values) {
+    const draft = buildSupportDraft(values);
+    window.location.href = 'mailto:' + SUPPORT_EMAIL +
+      '?subject=' + encodeURIComponent(draft.subject) +
+      '&body=' + encodeURIComponent(draft.body);
+    return 'Opening your email app with the report draft…';
   }
 };
 
@@ -1638,7 +1813,7 @@ document.addEventListener('submit', async function (event) {
   if (!handler || requestInProgress) {
     return;
   }
-  const publicForms = ['form-signin', 'form-signup'];
+  const publicForms = ['form-signin', 'form-signup', 'form-support'];
   if (!publicForms.includes(form.id) && !currentUser()) {
     showToast('Please sign in first.', 'bad');
     return;
@@ -1676,6 +1851,22 @@ document.addEventListener('keydown', function (event) {
   if (card && event.target === card && (event.key === 'Enter' || event.key === ' ')) {
     event.preventDefault();
     ACTIONS.openItemDetails(card.dataset);
+  }
+});
+
+// Live preview when choosing a new profile picture
+document.addEventListener('change', function (event) {
+  const form = event.target.form;
+  if (form && form.id === 'form-avatar' && event.target.name === 'avatar') {
+    const file = event.target.files && event.target.files[0];
+    const preview = document.getElementById('avatar-preview');
+    if (file && preview) {
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        preview.innerHTML = '<img src="' + e.target.result + '" alt="Preview" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block">';
+      };
+      reader.readAsDataURL(file);
+    }
   }
 });
 
@@ -1797,7 +1988,6 @@ function buildTopBar(user, allowedTabs) {
     return '<button type="button" class="navlink" data-act="navigate" data-tab="' + tab + '" ' +
            (tab === state.tab ? 'aria-current="page"' : '') + '>' + TAB_LABELS[tab] + '</button>';
   }
-  const initials = user ? user.fullName.split(' ').map(function (part) { return part.charAt(0); }).slice(0, 2).join('').toUpperCase() : '';
 
   if (!user) {
     return '<div class="nav-left">' + link('browse') + link('howitworks') + '</div>' +
@@ -1807,7 +1997,7 @@ function buildTopBar(user, allowedTabs) {
   }
   if (isAdmin(user)) {
     return '<div class="nav-left">' + link('users') + link('spots') + link('disputes') + link('howitworks') + '</div>' +
-      '<div class="nav-right"><button type="button" class="avatar" style="border:0;cursor:pointer" data-act="openProfile" title="View profile: ' + escapeHtml(user.fullName) + '">' + escapeHtml(initials) + '</button>' +
+      '<div class="nav-right"><button type="button" class="avatar" style="border:0;cursor:pointer;overflow:hidden;padding:0" data-act="openProfile" title="View profile: ' + escapeHtml(user.fullName) + '">' + avatarVisualHtml(user) + '</button>' +
       '<span class="vline"></span><button type="button" class="navlink" data-act="logout">Log out</button></div>';
   }
   return '<div class="nav-left"><button type="button" class="iconbtn" data-act="openMenu" aria-label="Menu">' + ICONS.menu + '</button>' +
@@ -1822,7 +2012,7 @@ function buildTopBar(user, allowedTabs) {
       link('rentals') +
       '<button type="button" class="navlink" data-act="navigate" data-tab="listings" ' + (state.tab === 'listings' ? 'aria-current="page"' : '') + '>' +
         ICONS.cart + '<span class="hide-sm">Your items</span></button>' +
-      '<button type="button" class="avatar" style="border:0;cursor:pointer" data-act="openProfile" title="View profile: ' + escapeHtml(user.fullName) + '">' + escapeHtml(initials) + '</button>' +
+      '<button type="button" class="avatar" style="border:0;cursor:pointer;overflow:hidden;padding:0" data-act="openProfile" title="View profile: ' + escapeHtml(user.fullName) + '">' + avatarVisualHtml(user) + '</button>' +
       '<span class="vline"></span><button type="button" class="navlink" data-act="logout">Log out</button></div>';
 }
 

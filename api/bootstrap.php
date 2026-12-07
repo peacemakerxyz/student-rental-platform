@@ -165,7 +165,7 @@ function current_user(): ?array
     }
     // Read from the database on every request, so a change by an admin applies immediately
     $user = run_query(
-        'SELECT user_id, full_name, school_email, student_id_no, campus, verification_status, role
+        'SELECT user_id, full_name, school_email, student_id_no, campus, avatar_url, verification_status, role
            FROM users WHERE user_id = ?',
         [$_SESSION['user_id']]
     )->fetch();

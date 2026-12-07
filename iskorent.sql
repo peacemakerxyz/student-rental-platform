@@ -8,7 +8,7 @@
 --   rentals : start_date/end_date -> start_at/end_at (DATETIME, by the hour)
 --             + billing_unit ('day' or 'hour')
 --   status columns use ENUMs; rentals.status also has 'rejected' and 'cancelled'
---   users             : + role ('student' or 'admin')
+--   users             : + role ('student' or 'admin'), + avatar_url
 --   meetups           : + proposed_by (who suggested the spot and time)
 --   condition_reports : + condition_rating, recorded_by
 --   disputes          : + claimed_amount, details
@@ -29,6 +29,7 @@ CREATE TABLE users (
   password_hash       VARCHAR(255) NOT NULL,              -- store a bcrypt hash, never the password
   student_id_no       VARCHAR(30)  NOT NULL,
   campus              VARCHAR(60)  NOT NULL,
+  avatar_url          VARCHAR(255) NULL,                  -- optional custom profile picture
   verification_status ENUM('pending','verified') NOT NULL DEFAULT 'pending',
   role                ENUM('student','admin') NOT NULL DEFAULT 'student',   -- NEW
   created_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

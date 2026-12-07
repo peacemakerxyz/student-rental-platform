@@ -17,7 +17,7 @@ function user_for_browser(int $userId): array
 {
     $user = run_query(
         "SELECT u.user_id, u.full_name, u.school_email, u.student_id_no, u.campus,
-                u.verification_status, u.role,
+                u.avatar_url, u.verification_status, u.role,
                 CONCAT(h.platform, ': ', h.handle) AS handle
            FROM users u
            LEFT JOIN social_handles h ON h.user_id = u.user_id AND h.is_primary = 1
