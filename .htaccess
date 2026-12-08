@@ -1,0 +1,19 @@
+# Security headers and file protection (needs Apache mod_headers; XAMPP has it on by default)
+Options -Indexes
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Referrer-Policy "same-origin"
+  # Only this site's own scripts may run (limits the damage of any XSS mistake). Google Fonts is allowed for the font.
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+</IfModule>
+
+# Database files, docs, logs and test tools are never served to browsers
+<FilesMatch "\.(sql|md|log|py|json|lock|done|example\.php)$">
+  Require all denied
+</FilesMatch>
+# setup.php and the API test script may only be opened from this computer
+<FilesMatch "^(setup|api_tests)\.php$">
+  Require local
+</FilesMatch>

@@ -25,7 +25,7 @@ if ($action === 'mine') {
     $rows = run_query(
         'SELECT r.rental_id, r.item_id, i.title AS item_title, i.owner_id, i.price_per_day, i.replacement_value,
                 r.renter_id, renter.full_name AS renter_name, owner.full_name AS owner_name,
-                r.start_at, r.end_at, r.billing_unit, r.rental_fee, r.deposit_held, r.status, r.returned_at
+                r.start_at, r.end_at, r.billing_unit, r.rental_fee, r.deposit_held, r.status, r.returned_at, r.received_confirmed_at
            FROM rentals r
            JOIN items i      ON i.item_id = r.item_id
            JOIN users renter ON renter.user_id = r.renter_id

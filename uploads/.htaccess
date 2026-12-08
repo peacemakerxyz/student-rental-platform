@@ -1,0 +1,12 @@
+# Uploaded photos must never run as code, whatever their file name is
+Options -Indexes -ExecCGI
+<FilesMatch "\.(php[0-9]?|phtml|phar|pl|py|cgi|sh)$">
+  Require all denied
+</FilesMatch>
+<IfModule mod_php.c>
+  php_flag engine off
+</IfModule>
+<IfModule mod_headers.c>
+  Header set Content-Security-Policy "default-src 'none'; sandbox"
+  Header set X-Content-Type-Options "nosniff"
+</IfModule>

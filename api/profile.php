@@ -14,7 +14,7 @@ $action = $_GET['action'] ?? '';
 require_method('POST');
 
 if ($action === 'update_avatar') {
-    $user = require_login();
+    $user = require_verified_student();       // only verified students may upload files
     $uid  = (int) $user['user_id'];
 
     if (empty($_FILES['avatar']) || $_FILES['avatar']['error'] !== UPLOAD_ERR_OK) {

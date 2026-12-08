@@ -14,6 +14,9 @@ require __DIR__ . '/bootstrap.php';
 
 require_method('GET');
 $viewer = require_login();
+if ($viewer['role'] === 'student' && $viewer['verification_status'] !== 'verified') {
+    fail('Profiles are visible once an admin has verified your account.', 403);
+}
 
 $id = (int) ($_GET['id'] ?? 0);
 if ($id < 1) {

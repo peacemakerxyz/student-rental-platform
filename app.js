@@ -42,7 +42,7 @@ const RENTAL_STEPS = ['requested', 'approved', 'meetup_agreed', 'handed_over', '
 // Which pages each kind of visitor can open. Guests can browse freely, but must
 // sign in to act. A student is BOTH a renter and an owner with one account.
 const PUBLIC_PAGES = ['howitworks', 'about', 'contact'];
-const TABS_FOR_GUEST = ['browse', 'signin', 'signup'].concat(PUBLIC_PAGES);
+const TABS_FOR_GUEST = ['browse', 'signin', 'signup', 'verify'].concat(PUBLIC_PAGES);
 const TABS_FOR_STUDENT = ['browse', 'rentals', 'listings'].concat(PUBLIC_PAGES);
 const TABS_FOR_ADMIN = ['users', 'spots', 'disputes'].concat(PUBLIC_PAGES);
 
@@ -55,6 +55,7 @@ const TAB_LABELS = {
   listings: 'Your items',
   signin: 'Log in',
   signup: 'Sign Up',
+  verify: 'Verify email',
   users: 'Users & verification',
   spots: 'Meetup spots',
   disputes: 'Disputes & terms log'
@@ -85,6 +86,7 @@ const BAD_STATUSES = ['Rented', 'declined', 'Inactive', 'disputed', 'rejected', 
    ===================================================================== */
 let state = {
   sessionUser: null,     // null = guest (not signed in)
+  verifyEmail: '',       // email waiting for its 6-digit code
   tab: 'browse',
   supportTab: 'faq',
   filters: { search: '', rateType: '', campus: '', maxPrice: '', availability: '', freeOn: '', sort: 'recent' },
@@ -131,7 +133,9 @@ async function api(path, options) {
       state.sessionUser = null;                              // the session ended: show the sign-in page
       state.tab = 'signin';
     }
-    throw new Error(data.error || 'Something went wrong.');
+    const failure = new Error(data.error || 'Something went wrong.');
+    failure.data = data;                                     // extra fields such as needsVerification
+    throw failure;
   }
   return data;
 }
@@ -242,14 +246,14 @@ function adaptDispute(row) {
 async function loadAll() {
   const answers = await Promise.all([
     api('auth.php?action=me'),
-    api('catalog.php?action=meta'),
-    api('catalog.php?action=items')
+    api('catalog.php?action=meta')
   ]);
   const me = answers[0].user;
   const meta = answers[1];
 
   state.sessionUser = me ? adaptUser(me) : null;
-  state.items = answers[2].items.map(adaptItem);
+  // The catalog is for signed-in PUP students only; visitors get an empty list
+  state.items = me ? (await api('catalog.php?action=items')).items.map(adaptItem) : [];
 
   TERMS.version = meta.terms.version_no;
   TERMS.effectiveDate = meta.terms.effective_date;
@@ -475,6 +479,11 @@ function photoLink(photoUrl) {
 
 /* ---------- Home page (hero, filters, item cards) ---------- */
 function buildCatalogCards() {
+  if (!currentUser()) {
+    return '<p class="empty" style="grid-column:1/-1">Items are visible to verified PUP students only. ' +
+      '<a href="#" data-act="navigate" data-tab="signin">Log in</a> or ' +
+      '<a href="#" data-act="navigate" data-tab="signup">sign up</a> with your PUP email to browse.</p>';
+  }
   const filters = state.filters;
   const search = filters.search.toLowerCase().trim();
   const effectiveRate = function (it) { return it.pricePerDay > 0 ? it.pricePerDay : (it.pricePerHour || 0); };
@@ -858,14 +867,22 @@ function buildRentalActions(rental) {
     addWaitingNote('Waiting for the renter to pay.');
   }
   if (can.log_handover) {
-    addButton('openLogForm', 'Log handover', '', 'data-stage="handover"');
+    addButton('openLogForm', 'Log handover (I gave the item)', '', 'data-stage="handover"');
+  }
+  if (rental.status === 'meetup_agreed' && rental.payments.length > 0 && !can.log_handover) {
+    addWaitingNote('Waiting for the owner to log the handover.');
+  }
+  if (can.confirm_received) {
+    addButton('confirmReceived', 'Confirm I received the item');
   }
 
   // Step 4: item is with the renter; owner inspects & logs the return when it comes back
-  if (can.log_return) {
-    if (rental.myRole === 'owner') {
+  if (rental.status === 'handed_over') {
+    if (can.log_return) {
       addButton('openLogForm', 'Log return', '', 'data-stage="return"');
-    } else {
+    } else if (rental.myRole === 'owner') {
+      addWaitingNote('Waiting for the renter to confirm receiving the item.');
+    } else if (!can.confirm_received) {
       addWaitingNote('Waiting for the owner to inspect and log the return.');
     }
   }
@@ -1017,10 +1034,25 @@ function buildSigninPage() {
     '</div></div>';
 }
 
+function buildVerifyPage() {
+  if (!state.verifyEmail) {
+    return buildSigninPage();
+  }
+  return '<div class="authpage"><div class="authcard verify">' + logoHtml('logo-auth') + '<h1>Check your PUP email</h1>' +
+    '<p class="sub">We sent a 6-digit code to <strong>' + escapeHtml(state.verifyEmail) + '</strong>. It expires in 10 minutes.</p>' +
+    '<form id="form-verify">' +
+    '<label>6-digit code<input name="code" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" ' +
+    'autocomplete="one-time-code" placeholder="123456"></label>' +
+    '<button class="btn" type="submit" style="margin-top:1.2rem">Verify email</button></form>' +
+    '<p class="altline"><u>No email yet?</u> <button class="pill-gold sm" type="button" data-act="resendCode">Send a new code</button></p>' +
+    '<p class="small mut">After this, an admin will check your name and student ID before you can rent or list items.</p>' +
+    '</div></div>';
+}
+
 function buildSignupPage() {
   const campusOptions = CAMPUSES.map(function (name) { return '<option>' + escapeHtml(name) + '</option>'; }).join('');
   return '<div class="authpage"><div class="authcard wide">' + logoHtml('logo-auth') + '<h1>Create your student account</h1>' +
-    '<p class="sub">Verified PUP Manila students only</p><form id="form-signup">' +
+    '<p class="sub">Verified PUP Manila students only. We email a 6-digit code to your PUP email to confirm it.</p><form id="form-signup">' +
     '<div class="grid2">' +
     '<label>Full name<input name="fullName" required autocomplete="name"></label>' +
     '<label>PUP school email<input type="email" name="email" required placeholder="email@iskolarngbayan.pup.edu.ph"></label>' +
@@ -1045,7 +1077,7 @@ function buildHowItWorksPage() {
     ['Browse', 'Filter the catalog by keyword, rental type (daily or hourly), PUP campus, price range, availability right now, or a date you need the item. Every listing shows its rates, refundable deposit, and the owner’s rating.'],
     ['Request', 'Choose your rental dates or hours and accept the Terms of Service. The owner reviews your request and approves or declines it.'],
     ['Agree on a campus spot', 'Once approved, one student proposes an approved campus meetup spot and time—and the other can either agree or counter-propose a better spot/time. Chat handles unlock upon approval.'],
-    ['Pay and hand over', 'The renter pays the fee and refundable deposit, both held safely. At handover, a confirmation photo and item condition report are logged.'],
+    ['Pay and hand over', 'The renter pays the fee and refundable deposit, both held safely. At handover, the owner logs a confirmation photo and item condition report, and the renter confirms receiving the item.'],
     ['Inspect and return', 'At return, the owner inspects the item and logs the return photo and condition report so both reports can be compared side by side.'],
     ['Settle and review', 'The owner settles to refund the deposit and both students leave a rating. If an issue arises, either student can file a dispute for staff review.']
   ];
@@ -1255,6 +1287,7 @@ const PAGES = {
   listings: buildListingsPage,
   signin: buildSigninPage,
   signup: buildSignupPage,
+  verify: buildVerifyPage,
   users: buildUsersPage,
   spots: buildSpotsPage,
   disputes: buildDisputesPage
@@ -1287,6 +1320,18 @@ const ACTIONS = {
   },
   goToSignup: function () {
     ACTIONS.navigate({ tab: 'signup' });
+  },
+  resendCode: function () {
+    perform(async function () {
+      await api('auth.php?action=resend_code', { method: 'POST', body: { email: state.verifyEmail } });
+      return 'If that email is waiting for a code, a new one was sent.';
+    });
+  },
+  confirmReceived: function (data) {
+    perform(async function () {
+      await api('meetups.php?action=confirm_received', { method: 'POST', body: { rentalId: Number(data.id) } });
+      return 'Thanks. You confirmed that you received the item.';
+    });
   },
   setSupportTab: function (data) {
     state.supportTab = data.sub === 'report' ? 'report' : 'faq';
@@ -1875,11 +1920,21 @@ const FORM_HANDLERS = {
 
   // Sign in with school email and password
   'form-signin': async function (form, values) {
-    const answer = await api('auth.php?action=signin', {
-      method: 'POST', body: {
-        email: values.email.trim(), password: values.password
+    let answer;
+    try {
+      answer = await api('auth.php?action=signin', {
+        method: 'POST', body: {
+          email: values.email.trim(), password: values.password
+        }
+      });
+    } catch (error) {
+      if (error.data && error.data.needsVerification) {       // right password, but the PUP email was never confirmed
+        state.verifyEmail = error.data.email;
+        state.tab = 'verify';
+        return error.message;
       }
-    });
+      throw error;
+    }
     state.tab = tabsForUser(adaptUser(answer.user))[0];
     return 'Welcome, ' + answer.user.full_name + '.';
   },
@@ -1899,8 +1954,19 @@ const FORM_HANDLERS = {
         password: values.password, acceptTerms: true
       }
     });
-    state.tab = 'browse';
-    return 'Account created and signed in. It stays Pending until an admin verifies it.';
+    state.verifyEmail = values.email.trim().toLowerCase();
+    state.tab = 'verify';
+    return 'Almost there! We sent a 6-digit code to your PUP email.';
+  },
+
+  // The 6-digit code from the email: proves the student owns this PUP mailbox, then signs in
+  'form-verify': async function (form, values) {
+    const answer = await api('auth.php?action=verify_email', {
+      method: 'POST', body: { email: state.verifyEmail, code: values.code }
+    });
+    state.verifyEmail = '';
+    state.tab = tabsForUser(adaptUser(answer.user))[0];
+    return 'Email verified. Welcome, ' + answer.user.full_name + '. An admin will now check your account.';
   },
 
   // Owner posts a new item
@@ -2105,7 +2171,7 @@ document.addEventListener('submit', async function (event) {
   if (!handler || requestInProgress) {
     return;
   }
-  const publicForms = ['form-signin', 'form-signup', 'form-support'];
+  const publicForms = ['form-signin', 'form-signup', 'form-verify', 'form-support'];
   if (!publicForms.includes(form.id) && !currentUser()) {
     showToast('Please sign in first.', 'bad');
     return;

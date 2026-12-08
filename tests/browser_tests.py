@@ -65,7 +65,7 @@ def base_items():
 
 def can(**on):
     keys = ['approve', 'decline', 'cancel', 'propose_meetup', 'agree_meetup', 'pay', 'log_handover',
-            'log_return', 'settle', 'dispute', 'review']
+            'log_return', 'confirm_received', 'settle', 'dispute', 'review']
     return {k: bool(on.get(k)) for k in keys}
 
 def rental(rid, status, my_role, **kw):
@@ -179,10 +179,28 @@ def run(name, fn):
 
 
 # ------------------------------------------------------------------ tests
-def test_guest_home(b):
-    p = Page(b, Mock())
+def test_guest_sees_no_items_and_verify_flow(b):
+    m = Mock()
+    p = Page(b, m)
     body = p.text('#grid')
-    check('Guest: home shows all 6 items', all(t in body for t in ['Free book', 'Booked calculator', 'Gown out now', 'Overdue tripod']))
+    check('Guest: no items are shown, only a sign-in notice', 'verified PUP students only' in body and 'Free book' not in body, body)
+    p.go('verify')
+    check('Verify page without a pending email falls back to the login page', 'Welcome back' in p.text('#view'))
+    p.page.evaluate("state.verifyEmail = 'qa@pup.edu.ph'; ACTIONS.navigate({tab:'verify'})")
+    p.page.wait_for_timeout(150)
+    check('Verify page asks for the 6-digit code', 'Check your PUP email' in p.text('#view') and p.page.is_visible('input[name=code]'))
+    p.page.fill('input[name=code]', '123 456')
+    p.page.click('#form-verify button[type=submit]')
+    p.page.wait_for_timeout(300)
+    sent = [x for x in m.posts if x[1] == 'verify_email']
+    check('Verify form posts the email and the code', sent and sent[0][2].get('code') == '123 456' and sent[0][2].get('email') == 'qa@pup.edu.ph', m.posts)
+    check('Guest: no JavaScript errors on verify page', not p.errors, p.errors)
+
+
+def test_guest_home(b):
+    p = Page(b, Mock(me=user(1, 'Ana Student')))
+    body = p.text('#grid')
+    check('Signed-in student: home shows all 6 items', all(t in body for t in ['Free book', 'Booked calculator', 'Gown out now', 'Overdue tripod']))
     badges = p.page.eval_on_selector_all('.pcard .badge', 'els => els.map(e => e.textContent)')
     check('Badge: item with no bookings says "Available"', 'Available' in badges, badges)
     check('Badge: item booked later says "Next booked: Dec 18"', 'Next booked: Dec 18' in badges, badges)
@@ -219,8 +237,6 @@ def test_guest_home(b):
 
     p.page.click('.pcard[data-id="2"]')
     p.page.wait_for_timeout(150)
-    btn = p.page.locator('dialog .actions .btn').first
-    check('Guest: booked item shows "Sign in to request"', 'Sign in' in btn.inner_text(), btn.inner_text())
     check('Guest: details list the booked date', 'Dec 18, 2026' in p.text('dialog'))
 
 
@@ -278,6 +294,30 @@ def test_student_requests(b):
     p.page.click('[data-act=openNotifications]')
     p.page.wait_for_timeout(150)
     check('Student: no JavaScript errors on Requests, Your items, notifications', not p.errors, p.errors)
+
+
+def test_handover_roles(b):
+    rs = [rental(7, 'meetup_agreed', 'owner', renter_id=11, owner_id=10, owner_name='Me Student', payments=[{'type': 'fee', 'amount': 30, 'status': 'held'}], can=can(log_handover=True)),
+          rental(8, 'meetup_agreed', 'renter', payments=[{'type': 'fee', 'amount': 30, 'status': 'held'}]),
+          rental(9, 'handed_over', 'renter', can=can(confirm_received=True)),
+          rental(12, 'handed_over', 'owner', renter_id=11, owner_id=10, owner_name='Me Student')]
+    m = Mock(me=user(10, 'Me Student'), rentals=rs)
+    p = Page(b, m)
+    p.go('rentals')
+    body = p.text('#view')
+    p.go('listings')
+    p.page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    owner_body = p.text('#view')
+    check('Owner sees "Log handover"', 'Log handover' in owner_body, owner_body[:300])
+    check('Owner waits for the renter to confirm receiving', 'Waiting for the renter to confirm receiving' in owner_body)
+    p.go('rentals')
+    p.page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    body = p.text('#view')
+    check('Renter waits for the owner to log the handover', 'Waiting for the owner to log the handover' in body)
+    check('Renter sees "Confirm I received the item"', 'Confirm I received the item' in body)
+    p.page.click('button[data-act="confirmReceived"]')
+    p.page.wait_for_timeout(300)
+    check('Confirm button posts to confirm_received', any(x[1] == 'confirm_received' for x in m.posts), m.posts)
 
 
 def test_resolved_dispute_view(b):
@@ -475,7 +515,7 @@ def test_signup_validation(b):
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(**({'executable_path': CHROME} if CHROME else {}), args=['--no-sandbox', '--allow-file-access-from-files'])
-        for fn in [test_guest_home, test_student_requests, test_resolved_dispute_view, test_locked_edit, test_pending_and_declined, test_admin, test_xss,
+        for fn in [test_handover_roles, test_guest_sees_no_items_and_verify_flow, test_guest_home, test_student_requests, test_resolved_dispute_view, test_locked_edit, test_pending_and_declined, test_admin, test_xss,
                    test_pages_and_layout, test_signup_validation]:
             run(fn.__name__, lambda: fn(browser))
         browser.close()

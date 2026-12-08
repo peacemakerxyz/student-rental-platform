@@ -15,7 +15,7 @@ declare(strict_types=1);
         Mac:      /Applications/XAMPP/bin/php tests/api_tests.php
    Options:
      --base=http://localhost/iskorent   where the site is (default shown)
-     --admin=adviser@pup.edu.ph         admin email (password: DEMO_PASSWORD)
+     --admin=adviser@pup.edu.ph         admin email (password: DEMO_ADMIN_PASSWORD)
      --keep                             keep the test data instead of deleting it
 
    It creates users whose emails start with "qa.test." and deletes them
@@ -144,8 +144,32 @@ function signup(string $label, ?string $email = null, ?string $studentId = null)
         'fullName' => "QA $label", 'email' => $email, 'studentId' => $studentId, 'campus' => CAMPUSES[0],
         'platform' => 'Messenger', 'handle' => "qa.$label.$RUN", 'password' => 'qa-password-1', 'acceptTerms' => true,
     ]);
+    // Sign-up now emails a 6-digit code (MAIL_MODE 'log' writes it to storage/mail.log) and does not sign in
+    if (($answer[1]['needsVerification'] ?? false) === true) {
+        $code = last_code_for($email);
+        $answer = $c->post('auth.php?action=verify_email', ['email' => $email, 'code' => $code ?? '000000']);
+    }
     $c->user = $answer[1]['user'] ?? null;
     return [$c, $answer];
+}
+
+/** Reads the newest code for an email from storage/mail.log (works when MAIL_MODE is 'log'). */
+function last_code_for(string $email): ?string
+{
+    $file = dirname(__DIR__) . '/storage/mail.log';
+    $found = null;
+    foreach (is_file($file) ? file($file, FILE_IGNORE_NEW_LINES) : [] as $line) {
+        if (str_contains($line, "To: $email |") && preg_match('/Code: (\d+)/', $line, $m)) {
+            $found = $m[1];
+        }
+    }
+    return $found;
+}
+
+/** The renter confirms receiving the item (needed before the owner can log the return). */
+function confirm_received(Client $renter, int $rentalId): void
+{
+    $renter->post('meetups.php?action=confirm_received', ['rentalId' => $rentalId]);
 }
 
 function login(string $email, string $password): Client
@@ -223,13 +247,14 @@ function rent_until_handover(Client $owner, Client $renter, int $itemId, string 
     $renter->post('rentals.php?action=pay', ['rentalId' => $id]);
     $owner->call('POST', 'meetups.php?action=log', ['rentalId' => $id, 'stage' => 'handover', 'condition' => 'good',
         'notes' => 'QA handover'], true, ['photo' => png_file()]);
+    confirm_received($renter, $id);
     return $id;
 }
 
 /* =================================================================== TESTS */
 echo "IskoRENT API scenario tests against $BASE\n";
 
-$admin = login($ADMIN, DEMO_PASSWORD);
+$admin = login($ADMIN, DEMO_ADMIN_PASSWORD);
 [, $meta] = $admin->get('catalog.php?action=meta');
 $spotId = (int) ($meta['spots'][0]['location_id'] ?? 0);
 if (!$spotId) {
@@ -251,6 +276,30 @@ refused('Sign-up refuses a 5-character password', $probe->post('auth.php?action=
     ['password' => 'abc12'] + $signupBase + ['email' => "qa.test.$RUN.short@iskolarngbayan.pup.edu.ph", 'studentId' => '2025-11113-MN-0']));
 refused('Sign-up refuses when Terms are not accepted', $probe->post('auth.php?action=signup',
     ['acceptTerms' => false] + $signupBase + ['email' => "qa.test.$RUN.terms@iskolarngbayan.pup.edu.ph", 'studentId' => '2025-11114-MN-0']));
+
+// Email code (OTP)
+$otpEmail = "qa.test.$RUN.otp@iskolarngbayan.pup.edu.ph";
+$otp = new Client('otp');
+$su = $otp->post('auth.php?action=signup', $signupBase + ['email' => $otpEmail, 'studentId' => '2025-22221-MN-0']);
+check('Sign-up asks for the emailed code and does not sign in', ($su[1]['needsVerification'] ?? false) === true && !isset($su[1]['user']), $su);
+refused('Signed-in pages stay closed before the code is entered', $otp->get('rentals.php?action=mine'), [401]);
+refused('Right password still cannot sign in before the email is confirmed', $otp->post('auth.php?action=signin',
+    ['email' => $otpEmail, 'password' => 'qa-password-1']), [403]);
+$goodCode = last_code_for($otpEmail);
+check('A 6-digit code was "emailed"', $goodCode !== null && strlen($goodCode) === 6, $goodCode);
+$wrong = $goodCode === '000000' ? '111111' : '000000';
+refused('A wrong code is refused', $otp->post('auth.php?action=verify_email', ['email' => $otpEmail, 'code' => $wrong]));
+refused('A too-short code is refused', $otp->post('auth.php?action=verify_email', ['email' => $otpEmail, 'code' => '123']));
+for ($i = 0; $i < 5; $i++) {
+    $otp->post('auth.php?action=verify_email', ['email' => $otpEmail, 'code' => $wrong]);
+}
+refused('After 5 wrong tries even the right code is refused', $otp->post('auth.php?action=verify_email', ['email' => $otpEmail, 'code' => $goodCode]));
+refused('Asking for another code right away is refused (60 s wait)', $otp->post('auth.php?action=resend_code', ['email' => $otpEmail]), [429]);
+refused('The admin list does not show students who never confirmed their email', (function () use ($admin, $otpEmail) {
+    [, $d] = $admin->get('admin.php?action=users');
+    foreach ($d['users'] ?? [] as $u) { if ($u['school_email'] === $otpEmail) { return [200, ['ok' => true]]; } }
+    return [400, ['ok' => false]];
+})());
 
 [$owner, $a] = signup('owner');
 works('A valid student can sign up', $a);
@@ -391,6 +440,14 @@ refused('Handover with a made-up condition is refused', $owner->call('POST', 'me
     ['rentalId' => $monRental, 'stage' => 'handover', 'condition' => 'perfect'], true, ['photo' => png_file()]));
 works('Handover is logged with a photo', $owner->call('POST', 'meetups.php?action=log',
     ['rentalId' => $monRental, 'stage' => 'handover', 'condition' => 'good', 'notes' => 'QA'], true, ['photo' => png_file()]));
+refused('The renter cannot log the handover (only the owner hands over)', $renter->call('POST', 'meetups.php?action=log',
+    ['rentalId' => $monRental, 'stage' => 'handover', 'condition' => 'good'], true, ['photo' => png_file()]), [403, 409]);
+refused('The owner cannot confirm receiving their own item', $owner->post('meetups.php?action=confirm_received', ['rentalId' => $monRental]), [403]);
+refused('The owner cannot log the return before the renter confirms receiving', $owner->call('POST', 'meetups.php?action=log',
+    ['rentalId' => $monRental, 'stage' => 'return', 'condition' => 'good', 'locationId' => $spotId,
+     'scheduledAt' => date('Y-m-d\TH:i')], true, ['photo' => png_file()]), [409]);
+works('Renter confirms receiving the item', $renter->post('meetups.php?action=confirm_received', ['rentalId' => $monRental]));
+refused('Confirming twice is refused', $renter->post('meetups.php?action=confirm_received', ['rentalId' => $monRental]), [409]);
 refused('The renter cannot log the return (only the owner inspects)', $renter->call('POST', 'meetups.php?action=log',
     ['rentalId' => $monRental, 'stage' => 'return', 'condition' => 'good', 'locationId' => $spotId,
      'scheduledAt' => date('Y-m-d\TH:i')], true, ['photo' => png_file()]), [403]);

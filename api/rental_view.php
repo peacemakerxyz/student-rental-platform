@@ -41,8 +41,9 @@ function allowed_actions(array $rental, array $viewer, array $meetups, array $pa
         'agree_meetup'     => ($isRenter || $isOwner) && $status === 'approved' && $handover !== null
                               && $handover['status'] === 'proposed' && (int) $handover['proposed_by'] !== (int) $viewer['user_id'],
         'pay'              => $isRenter && $status === 'meetup_agreed' && $payments === [],
-        'log_handover'     => ($isRenter || $isOwner) && $status === 'meetup_agreed' && $payments !== [],
-        'log_return'       => $isOwner && $status === 'handed_over',
+        'log_handover'     => $isOwner && $status === 'meetup_agreed' && $payments !== [],
+        'confirm_received' => $isRenter && $status === 'handed_over' && empty($rental['received_confirmed_at']),
+        'log_return'       => $isOwner && $status === 'handed_over' && !empty($rental['received_confirmed_at']),
         'settle'           => $isOwner && $status === 'returned',
         'dispute'          => ($isRenter || $isOwner) && !$hasDispute
                               && in_array($status, ['approved', 'meetup_agreed', 'handed_over', 'returned'], true),

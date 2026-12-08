@@ -1,0 +1,5 @@
+# These files are only ever loaded by other PHP files, never opened directly from the browser
+<FilesMatch "^(config|config\.local|config\.local\.example|bootstrap|mailer|rental_view)\.php$">
+  Require all denied
+</FilesMatch>
+Options -Indexes

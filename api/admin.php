@@ -15,30 +15,14 @@ require __DIR__ . '/bootstrap.php';
 $action = $_GET['action'] ?? '';
 $admin  = require_admin();
 
-// Databases imported before "Decline" existed only allow 'pending'/'verified'.
-// Add 'declined' to the column once, so nobody has to re-import iskorent.sql.
-function ensure_declined_status(): void
-{
-    $column = run_query("SHOW COLUMNS FROM users LIKE 'verification_status'")->fetch();
-    if ($column && strpos((string) $column['Type'], "'declined'") === false) {
-        try {
-            db()->exec("ALTER TABLE users MODIFY COLUMN verification_status
-                        ENUM('pending','verified','declined') NOT NULL DEFAULT 'pending'");
-        } catch (PDOException $error) {
-            // The website's database account (iskorent_app) is not allowed to change tables
-            fail('Decline needs a one-time database update. In phpMyAdmin, run: ALTER TABLE users MODIFY COLUMN '
-               . "verification_status ENUM('pending','verified','declined') NOT NULL DEFAULT 'pending';", 500);
-        }
-    }
-}
-
 if ($action === 'users') {
     require_method('GET');
     respond(['ok' => true, 'users' => run_query(
         "SELECT u.user_id, u.full_name, u.school_email, u.student_id_no, u.campus, u.verification_status, u.role,
                 CONCAT(h.platform, ': ', h.handle) AS handle
            FROM users u LEFT JOIN social_handles h ON h.user_id = u.user_id AND h.is_primary = 1
-          WHERE u.role = 'student' ORDER BY FIELD(u.verification_status, 'pending', 'declined', 'verified'), u.user_id"
+          WHERE u.role = 'student' AND u.email_verified_at IS NOT NULL   -- only students who confirmed their PUP email
+          ORDER BY FIELD(u.verification_status, 'pending', 'declined', 'verified'), u.user_id"
     )->fetchAll()]);
 }
 
@@ -49,10 +33,12 @@ if ($action === 'set_verification') {
     if (!in_array($status, ['verified', 'pending', 'declined'], true)) {
         fail('Status must be verified, pending or declined.');
     }
-    if ($status === 'declined') {
-        ensure_declined_status();
+    if (!run_query("SELECT 1 FROM users WHERE user_id = ? AND role = 'student' AND email_verified_at IS NOT NULL", [$userId])->fetch()) {
+        fail('Student not found, or the student has not confirmed their PUP email yet.', 404);
     }
-    $changed = run_query("UPDATE users SET verification_status = ? WHERE user_id = ? AND role = 'student'", [$status, $userId]);
+    // status_changed_by / status_changed_at record which admin made the decision, and when
+    $changed = run_query("UPDATE users SET verification_status = ?, status_changed_by = ?, status_changed_at = NOW()
+                           WHERE user_id = ? AND role = 'student'", [$status, $admin['user_id'], $userId]);
     // rowCount is 0 both for "no such student" and "already had that status"; tell them apart
     if ($changed->rowCount() === 0 && !run_query("SELECT 1 FROM users WHERE user_id = ? AND role = 'student'", [$userId])->fetch()) {
         fail('Student not found.', 404);

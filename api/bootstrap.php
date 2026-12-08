@@ -9,18 +9,30 @@ declare(strict_types=1);
      respond() / fail()   send a JSON answer and stop
      current_user()       the signed-in user (read fresh from the database)
      require_login(), require_verified_student(), require_admin()
+     (sessions are only created after the PUP email code is confirmed - see auth.php)
      load_rental(), is_participant()   shared rental checks
    ===================================================================== */
 
 require __DIR__ . '/config.php';
 
 date_default_timezone_set('Asia/Manila');
+
+// Never show PHP errors to visitors (they can reveal file paths and table names); errors go to the server log
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');                       // other websites cannot put this site in a frame
+header('Referrer-Policy: same-origin');
+header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
 header('Cache-Control: no-store');
 
-// Session cookie: not readable by JavaScript, and not sent on cross-site requests
-session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
+// Session cookie: not readable by JavaScript, not sent on cross-site requests, HTTPS-only when the site uses HTTPS
+$onHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+ini_set('session.use_strict_mode', '1');               // PHP refuses a session id it did not create (blocks fixation)
+ini_set('session.use_only_cookies', '1');
+session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'httponly' => true, 'secure' => $onHttps, 'samesite' => 'Lax']);
 session_start();
 
 
@@ -165,7 +177,7 @@ function current_user(): ?array
     }
     // Read from the database on every request, so a change by an admin applies immediately
     $user = run_query(
-        'SELECT user_id, full_name, school_email, student_id_no, campus, avatar_url, verification_status, role
+        'SELECT user_id, full_name, school_email, student_id_no, campus, avatar_url, verification_status, role, email_verified_at
            FROM users WHERE user_id = ?',
         [$_SESSION['user_id']]
     )->fetch();
@@ -186,6 +198,9 @@ function require_verified_student(): array
     $user = require_login();
     if ($user['role'] !== 'student') {
         fail('Admin accounts cannot do this.', 403);
+    }
+    if ($user['email_verified_at'] === null) {
+        fail('Verify your PUP email with the 6-digit code first.', 403);
     }
     if ($user['verification_status'] !== 'verified') {
         fail($user['verification_status'] === 'declined'

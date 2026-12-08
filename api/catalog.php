@@ -26,6 +26,7 @@ if ($action === 'meta') {
 
 if ($action === 'items') {
     require_method('GET');
+    require_login();        // the catalog is for signed-in PUP students only; visitors see nothing
     // owner_campus is shown on each card as the item's location
     $sql    = 'SELECT v.*, i.description, i.condition_notes, u.campus AS owner_campus, u.avatar_url AS owner_avatar
                  FROM v_items_catalog v

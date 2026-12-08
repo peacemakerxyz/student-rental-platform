@@ -32,10 +32,14 @@ CREATE TABLE users (
   avatar_url          VARCHAR(255) NULL,                  -- optional custom profile picture
   verification_status ENUM('pending','verified','declined') NOT NULL DEFAULT 'pending',
   role                ENUM('student','admin') NOT NULL DEFAULT 'student',   -- NEW
+  email_verified_at   DATETIME NULL,                      -- set when the student enters the 6-digit code sent to their PUP email
+  status_changed_by   INT UNSIGNED NULL,                  -- admin who last verified / declined this student (audit)
+  status_changed_at   DATETIME NULL,
   created_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT uq_users_email   UNIQUE (school_email),
   CONSTRAINT uq_users_student UNIQUE (student_id_no),
-  CONSTRAINT ck_users_email   CHECK (school_email LIKE '%pup.edu.ph')
+  CONSTRAINT ck_users_email   CHECK (school_email LIKE '%pup.edu.ph'),
+  CONSTRAINT fk_users_changed_by FOREIGN KEY (status_changed_by) REFERENCES users(user_id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE social_handles (
@@ -87,6 +91,7 @@ CREATE TABLE rentals (
   status       ENUM('requested','approved','meetup_agreed','handed_over','returned',
                     'closed','disputed','rejected','cancelled') NOT NULL DEFAULT 'requested',
   returned_at  DATETIME NULL,
+  received_confirmed_at DATETIME NULL,                      -- the renter confirmed receiving the item at handover
   CONSTRAINT fk_rentals_item   FOREIGN KEY (item_id)   REFERENCES items(item_id),
   CONSTRAINT fk_rentals_renter FOREIGN KEY (renter_id) REFERENCES users(user_id),
   CONSTRAINT ck_rentals_period CHECK (end_at > start_at),
@@ -205,6 +210,18 @@ CREATE TABLE login_attempts (
   attempted_at DATETIME     NOT NULL,
   INDEX idx_attempts_email (email, attempted_at),
   INDEX idx_attempts_ip (ip, attempted_at)
+) ENGINE=InnoDB;
+
+-- One pending 6-digit email code per student (only a keyed hash of the code is stored)
+CREATE TABLE email_verifications (
+  user_id           INT UNSIGNED PRIMARY KEY,
+  code_hash         CHAR(64)     NOT NULL,
+  expires_at        DATETIME     NOT NULL,
+  attempts          TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  last_sent_at      DATETIME     NOT NULL,
+  window_started_at DATETIME     NOT NULL,
+  sends_in_window   TINYINT UNSIGNED NOT NULL DEFAULT 1,
+  CONSTRAINT fk_emailver_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -535,16 +552,16 @@ SELECT r.rental_id, i.title, r.renter_id, r.end_at,
 -- 5. SAMPLE DATA
 -- (password_hash values are placeholders: the backend must store real bcrypt hashes)
 -- ---------------------------------------------------------------------
-INSERT INTO users (full_name, school_email, password_hash, student_id_no, campus, verification_status, role) VALUES
- ('Miguel Garcia',  'miguelmgarcia@pup.edu.ph',  '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00001', '2023-01234-MN-0', 'PUP Manila - Main',   'verified', 'student'),
- ('Nick Vinasoy', 'nickvinasoy@pup.edu.ph', '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00002', '2022-05678-MN-0', 'PUP Manila - COC',   'verified', 'student'),
- ('Prof. Dela Cruz', 'adviser@pup.edu.ph', '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00003', 'STAFF-001', 'PUP Manila - CEA', 'verified', 'admin'),
- ('Ivan Avelino',  'ivanavelino@pup.edu.ph',  '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00004', '2024-02222-MN-0', 'PUP Manila - ITECH', 'pending', 'student');
+INSERT INTO users (full_name, school_email, password_hash, student_id_no, campus, verification_status, role, email_verified_at) VALUES
+ ('Ana Reyes',       'anareyes@pup.edu.ph',   '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00001', '2023-01234-MN-0', 'PUP Manila - Main',  'verified', 'student', NOW()),
+ ('Ben Santos',      'bensantos@pup.edu.ph',  '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00002', '2022-05678-MN-0', 'PUP Manila - COC',   'verified', 'student', NOW()),
+ ('Prof. Dela Cruz', 'adviser@pup.edu.ph',    '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00003', 'STAFF-001',      'PUP Manila - CEA',  'verified', 'admin',   NOW()),
+ ('Carla Lim',       'carlalim@pup.edu.ph',   '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00004', '2024-02222-MN-0', 'PUP Manila - ITECH', 'pending',  'student', NOW());
 
 INSERT INTO social_handles (user_id, platform, handle, is_primary) VALUES
- (1, 'Messenger', 'm.me/miguelgarcia', 1),
- (2, 'Messenger', 'm.me/nickvinasoy', 1),
- (4, 'Instagram', '@ivanavelino', 1);
+ (1, 'Messenger', 'm.me/anareyes', 1),
+ (2, 'Messenger', 'm.me/bensantos', 1),
+ (4, 'Instagram', '@carlalim', 1);
 
 INSERT INTO categories (name) VALUES ('Calculators'), ('Lab Gowns'), ('Books'), ('Drafting/Engineering Tools'), ('General');
 
@@ -553,11 +570,24 @@ INSERT INTO items (owner_id, category_id, title, description, condition_notes,
                    price_per_day, allow_hourly, price_per_hour, deposit_amount, replacement_value) VALUES
  (2, 1, 'Casio fx-991EX Calculator', 'Scientific calculator, 552 functions.', 'Slight scratch on the cover', 25, 1, 5, 200, 1100),
  (2, 1, 'Casio fx-570ES Plus', 'Reliable scientific calculator.', 'Like new', 20, 1, 4, 150, 900),
+ (1, 1, 'Casio fx-991ES Plus', 'Allowed in most exams, solar powered.', 'Good, keys work well', 20, 1, 4, 150, 850),
+ (1, 1, 'Casio fx-115ES Plus', 'Scientific calculator with 280 functions.', 'Like new', 22, 1, 4, 150, 950),
  (2, 2, 'White Lab Gown (Medium)', 'Cotton lab gown for labs.', 'Washed, no stains', 15, 0, NULL, 100, 450),
  (1, 2, 'Lab Gown (Large)', 'Full-length lab gown with PUP patch.', 'Minor fading on sleeves', 15, 0, NULL, 100, 450),
+ (1, 2, 'Lab Gown (Small)', 'White lab gown, long sleeves.', 'Clean, one small button replaced', 15, 0, NULL, 100, 450),
+ (2, 2, 'Safety Goggles', 'Clear lab goggles with elastic strap.', 'Good, lenses clear', 8, 0, NULL, 60, 250),
  (2, 3, 'Engineering Mechanics: Statics', 'Hibbeler 14th edition.', 'Good, soft cover edges worn', 12, 0, NULL, 150, 900),
  (2, 3, 'Calculus: Early Transcendentals', 'Stewart textbook.', 'Good', 10, 0, NULL, 150, 1200),
- (2, 4, 'T-Square & Drafting Set', 'T-square, triangles, compass, French curve.', 'Complete set', 30, 0, NULL, 250, 1500);
+ (1, 3, 'Physics for Scientists and Engineers', 'Serway and Jewett, 10th edition.', 'Some highlighting in ch. 1-4', 12, 0, NULL, 150, 1100),
+ (1, 3, 'Database System Concepts', 'Silberschatz, 7th edition.', 'Like new', 12, 0, NULL, 150, 1000),
+ (2, 3, 'Fundamentals of Electric Circuits', 'Alexander and Sadiku.', 'Good, spine intact', 12, 0, NULL, 150, 1000),
+ (2, 4, 'T-Square & Drafting Set', 'T-square, triangles, compass, French curve.', 'Complete set', 30, 0, NULL, 250, 1500),
+ (1, 4, 'Architect Scale Ruler', 'Triangular scale ruler, 12 inch.', 'Good', 10, 0, NULL, 50, 200),
+ (1, 4, 'Drawing Board A3', 'Light drawing board with clips.', 'Small scratch on the edge', 20, 0, NULL, 150, 700),
+ (2, 4, 'Mechanical Pencil Set 0.5/0.7', 'Drafting pencils with spare leads.', 'Like new', 8, 0, NULL, 50, 300),
+ (1, 5, 'Scientific Calculator Cover and Pouch', 'Hard case that fits most Casio models.', 'Good', 5, 0, NULL, 30, 150),
+ (2, 5, 'Extension Cord (3 outlets)', 'For laptops during long study sessions.', 'Works fine', 8, 1, 2, 80, 350),
+ (1, 5, 'Portable Laptop Stand', 'Foldable aluminum stand.', 'Like new', 12, 1, 3, 100, 500);
 
 INSERT INTO campus_locations (campus, spot_name, is_active) VALUES
  ('PUP Manila', 'Main Library Lobby', 1),
@@ -572,10 +602,8 @@ INSERT INTO terms_versions (version_no, content, effective_date) VALUES
 INSERT INTO terms_acceptances (user_id, terms_id, rental_id) VALUES (1, 1, NULL), (2, 1, NULL);
 
 -- ---------------------------------------------------------------------
--- 6. LEAST-PRIVILEGE ACCOUNT FOR THE WEBSITE BACKEND (change the password!)
+-- 6. The website's database account is created by db_user.sql (kept separate so no password lives in this file)
 -- ---------------------------------------------------------------------
-CREATE USER IF NOT EXISTS 'iskorent_app'@'localhost' IDENTIFIED BY 'GROUP3';
-GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON pup_iskorent.* TO 'iskorent_app'@'localhost';
 
 -- ---------------------------------------------------------------------
 -- 7. NOTES

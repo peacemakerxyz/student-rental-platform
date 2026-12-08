@@ -5,7 +5,8 @@ declare(strict_types=1);
 
      POST meetups.php?action=propose   (propose or counter-propose handover spot & time)
      POST meetups.php?action=agree     (agree to the other student's proposed spot & time)
-     POST meetups.php?action=log       (upload confirmation photo + condition report)
+     POST meetups.php?action=log       (upload confirmation photo + condition report; the OWNER logs the handover and the return)
+     POST meetups.php?action=confirm_received   (the RENTER confirms the item was received)
    ===================================================================== */
 require __DIR__ . '/bootstrap.php';
 
@@ -136,6 +137,22 @@ if ($action === 'agree') {
     respond(['ok' => true]);
 }
 
+if ($action === 'confirm_received') {
+    $rental = load_rental_party((int) (input()['rentalId'] ?? 0), $uid);
+    if (!$rental['is_renter']) {
+        fail('Only the renter can confirm receiving the item.', 403);
+    }
+    if ($rental['status'] !== 'handed_over') {
+        fail('There is no handover waiting for your confirmation.', 409);
+    }
+    $done = run_query('UPDATE rentals SET received_confirmed_at = NOW() WHERE rental_id = ? AND status = \'handed_over\' AND received_confirmed_at IS NULL',
+                      [$rental['rental_id']]);
+    if ($done->rowCount() !== 1) {
+        fail('You already confirmed receiving this item.', 409);
+    }
+    respond(['ok' => true]);
+}
+
 function save_meetup_photo(): string
 {
     $file = $_FILES['photo'] ?? null;
@@ -180,6 +197,9 @@ if ($action === 'log') {
     $returnSpotId = 0;
     $returnAt = '';
     if ($stage === 'handover') {
+        if (!$rental['is_owner']) {
+            fail('Only the item owner logs the handover. The renter then confirms receiving the item.', 403);
+        }
         if ($rental['status'] !== 'meetup_agreed') {
             fail('Handover can only be logged after the meetup is agreed.');
         }
@@ -201,6 +221,9 @@ if ($action === 'log') {
         }
         if ($rental['status'] !== 'handed_over') {
             fail('Return can only be logged while the item is handed over.');
+        }
+        if ($rental['received_confirmed_at'] === null) {
+            fail('The renter has not confirmed receiving the item yet. If there is a problem, file a dispute.', 409);
         }
         $returnSpotId = (int) ($_POST['locationId'] ?? 0);
         $scheduledAt  = trim((string) ($_POST['scheduledAt'] ?? ''));
