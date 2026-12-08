@@ -113,13 +113,13 @@ iskorent/
 - **Creating an Admin Account:** New sign-ups default to `role = 'student'`. To promote an account to administrator, update its `role` column to `'admin'` in the `users` table via phpMyAdmin (or use the pre-seeded admin account below).
 
 ### Pre-Seeded Demo Accounts (Initialized via `setup.php`)
-After importing `sql/iskorent.sql` and running `http://localhost/iskorent/setup.php`, you can log in with the following accounts (all use password **`demo1234`**):
+After importing `iskorent.sql` and running `http://localhost/student-rental-platform/setup.php`, you can log in with these accounts:
 
 | Role | Name | PUP Email | Password | Campus |
 | :--- | :--- | :--- | :--- | :--- |
-| **Student (Lister/Renter)** | Miguel M. Garcia | `miguelmgarcia@pup.edu.ph` | `demo1234` | Sta. Mesa Main |
-| **Student (Lister/Renter)** | Nick Vinasoy | `nickvinasoy@pup.edu.ph` | `demo1234` | CEA |
-| **Campus Admin** | PUP Admin | `admin@pup.edu.ph` | `demo1234` | Sta. Mesa Main |
+| **Student (Lister/Renter)** | Ivan Avelino | `ivanavelino@pup.edu.ph` | `demo1234` | PUP Manila - Main |
+| **Student (Lister/Renter)** | Ederlyn Caparas | `ederlyncaparas@pup.edu.ph` | `demo1234` | PUP Manila - COC |
+| **Campus Admin** | Prof. Dela Cruz | `adviser@pup.edu.ph` | `admin1234` | PUP Manila - CEA |
 
 ---
 
