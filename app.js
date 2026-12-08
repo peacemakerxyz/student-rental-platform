@@ -1107,7 +1107,7 @@ const CERTIFIED_ADMINS = [
   { name: 'Miguel Garcia', email: 'miguelmgarcia@iskolarngbayan.pup.edu.ph' },
   { name: 'Nazareth Claire T. Fermin', email: 'nazarethclairetfermin@iskolarngbayan.pup.edu.ph' },
   { name: 'Miguel Ivan R. Avelino', email: 'miguelivanravelino@iskolarngbayan.pup.edu.ph' },
-  { name: 'Nick Jenison', email: 'nickjenisondvinasoy@iskolarngbayan.pup.edu.ph' }
+  { name: 'Nick Jenison D. Vinasoy', email: 'nickjenisondvinasoy@iskolarngbayan.pup.edu.ph' }
 ];
 
 const SUPPORT_EMAIL = 'iskoRENT@gmail.com';
