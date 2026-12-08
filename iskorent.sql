@@ -15,7 +15,7 @@
 -- =====================================================================
 
 -- WARNING: uncomment the next line only if you want to wipe and rebuild everything.
--- DROP DATABASE IF EXISTS pup_iskorent;
+DROP DATABASE IF EXISTS pup_iskorent;
 CREATE DATABASE IF NOT EXISTS pup_iskorent CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE pup_iskorent;
 
@@ -553,15 +553,15 @@ SELECT r.rental_id, i.title, r.renter_id, r.end_at,
 -- (password_hash values are placeholders: the backend must store real bcrypt hashes)
 -- ---------------------------------------------------------------------
 INSERT INTO users (full_name, school_email, password_hash, student_id_no, campus, verification_status, role, email_verified_at) VALUES
- ('Ana Reyes',       'anareyes@pup.edu.ph',   '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00001', '2023-01234-MN-0', 'PUP Manila - Main',  'verified', 'student', NOW()),
- ('Ben Santos',      'bensantos@pup.edu.ph',  '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00002', '2022-05678-MN-0', 'PUP Manila - COC',   'verified', 'student', NOW()),
+ ('Ivan Avelino',       'ivanavelino@pup.edu.ph',   '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00001', '2023-01234-MN-0', 'PUP Manila - Main',  'verified', 'student', NOW()),
+ ('Ederlyn Caparas',      'ederlyncaparas@pup.edu.ph',  '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00002', '2022-05678-MN-0', 'PUP Manila - COC',   'verified', 'student', NOW()),
  ('Prof. Dela Cruz', 'adviser@pup.edu.ph',    '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00003', 'STAFF-001',      'PUP Manila - CEA',  'verified', 'admin',   NOW()),
- ('Carla Lim',       'carlalim@pup.edu.ph',   '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00004', '2024-02222-MN-0', 'PUP Manila - ITECH', 'pending',  'student', NOW());
+ ('Miguel Garcia',       'miguelgarcia@pup.edu.ph',   '$2y$10$REPLACE_WITH_REAL_BCRYPT_HASH_FROM_BACKEND_00004', '2024-02222-MN-0', 'PUP Manila - ITECH', 'pending',  'student', NOW());
 
 INSERT INTO social_handles (user_id, platform, handle, is_primary) VALUES
- (1, 'Messenger', 'm.me/anareyes', 1),
- (2, 'Messenger', 'm.me/bensantos', 1),
- (4, 'Instagram', '@carlalim', 1);
+ (1, 'Messenger', 'm.me/ivanavelino', 1),
+ (2, 'Messenger', 'm.me/ederlyncaparas', 1),
+ (4, 'Instagram', '@nicebluecarnation', 1);
 
 INSERT INTO categories (name) VALUES ('Calculators'), ('Lab Gowns'), ('Books'), ('Drafting/Engineering Tools'), ('General');
 
